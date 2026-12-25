@@ -21,6 +21,8 @@
 
 #include <QClipboard>
 #include <QDebug>
+#include <QDirIterator>
+#include <QSet>
 #include <QFileDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -442,11 +444,15 @@ void MainWindow::on_linuxDrvDiagnosePushButton_clicked()
     loadedModules.clear();
     const QStringList loadedKernelModules = Cmd().getOut("lsmod", {}).trimmed().split("\n");
     const QString kernelModulesDir = QString("/lib/modules/%1/kernel/drivers/net").arg(QSysInfo::kernelVersion());
-    QStringList completeKernelNetModules = Cmd().getOutAsRoot("find", {kernelModulesDir, "-name", "*.ko"})
-                                               .trimmed()
-                                               .split("\n");
-    completeKernelNetModules = completeKernelNetModules.replaceInStrings(".ko", "");
-    completeKernelNetModules = completeKernelNetModules.replaceInStrings(QRegularExpression("[\\w|\\.|-]*/"), "");
+    QSet<QString> completeKernelNetModules;
+    QDirIterator modules(kernelModulesDir, {"*.ko", "*.ko.gz", "*.ko.xz", "*.ko.zst"}, QDir::Files,
+                         QDirIterator::Subdirectories);
+    while (modules.hasNext()) {
+        modules.next();
+        // lsmod uses underscores for hyphens and omits the module and compression suffixes.
+        const QString file = modules.fileName();
+        completeKernelNetModules.insert(file.left(file.lastIndexOf(".ko")).replace('-', '_'));
+    }
     // Those three kernel modules are in the "misc" section we add them manually
     // To the filter list for convenience
     completeKernelNetModules << "ndiswrapper"
