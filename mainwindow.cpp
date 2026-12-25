@@ -442,6 +442,8 @@ void MainWindow::on_linuxDrvDiagnosePushButton_clicked()
 {
     linuxDrvList->clear();
     loadedModules.clear();
+    blockedModules.clear();
+    broadcomModules.clear();
     const QStringList loadedKernelModules = Cmd().getOut("lsmod", {}).trimmed().split("\n");
     const QString kernelModulesDir = QString("/lib/modules/%1/kernel/drivers/net").arg(QSysInfo::kernelVersion());
     QSet<QString> completeKernelNetModules;
