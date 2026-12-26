@@ -111,6 +111,7 @@ set(HEADERS
     about.h
     cmd.h
     common.h
+    networkmodules.h
 )
 
 set(UI_FILES
@@ -238,3 +239,14 @@ install(TARGETS mx-network-assistant
 install(TARGETS helper
     RUNTIME DESTINATION ${HELPER_INSTALL_DIR}
 )
+
+option(BUILD_TESTS "Build unit tests" OFF)
+if(BUILD_TESTS)
+    enable_testing()
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    add_executable(test_networkmodules tests/test_networkmodules.cpp)
+    target_include_directories(test_networkmodules PRIVATE .)
+    target_link_libraries(test_networkmodules PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME test_networkmodules COMMAND test_networkmodules)
+    set_tests_properties(test_networkmodules PROPERTIES TIMEOUT 10)
+endif()

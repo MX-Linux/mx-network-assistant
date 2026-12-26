@@ -21,8 +21,6 @@
 
 #include <QClipboard>
 #include <QDebug>
-#include <QDirIterator>
-#include <QSet>
 #include <QFileDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -33,6 +31,7 @@
 #include <QSysInfo>
 
 #include "about.h"
+#include "networkmodules.h"
 
 #include <unistd.h>
 
@@ -446,25 +445,7 @@ void MainWindow::on_linuxDrvDiagnosePushButton_clicked()
     broadcomModules.clear();
     const QStringList loadedKernelModules = Cmd().getOut("lsmod", {}).trimmed().split("\n");
     const QString kernelModulesDir = QString("/lib/modules/%1/kernel/drivers/net").arg(QSysInfo::kernelVersion());
-    QSet<QString> completeKernelNetModules;
-    QDirIterator modules(kernelModulesDir, {"*.ko", "*.ko.gz", "*.ko.xz", "*.ko.zst"}, QDir::Files,
-                         QDirIterator::Subdirectories);
-    while (modules.hasNext()) {
-        modules.next();
-        // lsmod uses underscores for hyphens and omits the module and compression suffixes.
-        const QString file = modules.fileName();
-        completeKernelNetModules.insert(file.left(file.lastIndexOf(".ko")).replace('-', '_'));
-    }
-    // Those three kernel modules are in the "misc" section we add them manually
-    // To the filter list for convenience
-    completeKernelNetModules << "ndiswrapper"
-                             << "atl2"
-                             << "wl";
-    for (const QString &mod : loadedKernelModules) {
-        if (completeKernelNetModules.contains(mod.left(mod.indexOf(' ')))) {
-            loadedModules.append(mod.left(mod.indexOf(' '))); // add to the QStringList of loadedModule
-        }
-    }
+    loadedModules = loadedNetworkModules(kernelModulesDir, loadedKernelModules);
 
     for (int i = 0; i < loadedModules.size(); ++i) {
         QString mod = loadedModules.at(i);
