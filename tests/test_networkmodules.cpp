@@ -11,6 +11,19 @@ class TestNetworkModules : public QObject
     Q_OBJECT
 
 private slots:
+    void matchWholeBlocklistTokens()
+    {
+        QVERIFY(blocksModule("blacklist b43\n", "b43"));
+        QVERIFY(!blocksModule("blacklist b43legacy\n", "b43"));
+        QVERIFY(!blocksModule("#blacklist b43", "b43"));
+        QVERIFY(!blocksModule("blacklistb43", "b43"));
+        QVERIFY(!blocksModule("options b43 test=1", "b43"));
+        QVERIFY(!blocksModule("blacklist", ""));
+        QVERIFY(blocksModule("  blacklist\twifi-usb  # disabled", "wifi_usb"));
+        QVERIFY(blocksModule("blacklist wifi_usb", "wifi-usb"));
+        QCOMPARE(blocklistedModule("blacklist wifi-usb # note"), QString("wifi_usb"));
+    }
+
     void matchLoadedDriversAcrossCompressionFormats()
     {
         QTemporaryDir root;

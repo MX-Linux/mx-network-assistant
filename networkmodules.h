@@ -5,6 +5,25 @@
 #include <QSet>
 #include <QStringList>
 
+inline QString moduleKey(QString name)
+{
+    return name.replace('-', '_');
+}
+
+inline QString blocklistedModule(const QString &line)
+{
+    const QString directive = line.section('#', 0, 0).simplified();
+    if (!directive.startsWith("blacklist ")) {
+        return {};
+    }
+    return moduleKey(directive.section(' ', 1, 1));
+}
+
+inline bool blocksModule(const QString &line, const QString &name)
+{
+    return !name.isEmpty() && blocklistedModule(line) == moduleKey(name);
+}
+
 inline QStringList loadedNetworkModules(const QString &kernelModulesDir, const QStringList &loadedKernelModules)
 {
     QSet<QString> completeKernelNetModules;
@@ -14,7 +33,7 @@ inline QStringList loadedNetworkModules(const QString &kernelModulesDir, const Q
         modules.next();
         // lsmod uses underscores for hyphens and omits the module and compression suffixes.
         const QString file = modules.fileName();
-        completeKernelNetModules.insert(file.left(file.lastIndexOf(".ko")).replace('-', '_'));
+        completeKernelNetModules.insert(moduleKey(file.left(file.lastIndexOf(".ko"))));
     }
     // These drivers are installed outside drivers/net.
     completeKernelNetModules << "ndiswrapper" << "atl2" << "wl";

@@ -425,7 +425,7 @@ void MainWindow::on_linuxDrvList_currentRowChanged(int currentRow)
         linuxDrvBlockPushButton->setEnabled(true);
         linuxDrvUnload->setEnabled(loadedModules.contains(linuxDrvList->currentItem()->text()));
         linuxDrvLoad->setEnabled(unloadedModules.contains(linuxDrvList->currentItem()->text()));
-        if (blockedModules.contains(linuxDrvList->currentItem()->text())
+        if (blockedModules.contains(moduleKey(linuxDrvList->currentItem()->text()))
             && !loadedModules.contains(linuxDrvList->currentItem()->text())) {
             linuxDrvLoad->setEnabled(true);
         }
@@ -468,19 +468,13 @@ void MainWindow::on_linuxDrvDiagnosePushButton_clicked()
     QFile inputBlockList("/etc/modprobe.d/blacklist.conf");
     const bool blocklistOpen = inputBlockList.open(QFile::ReadOnly | QFile::Text);
 
-    QString driver;
-    QString s;
     // Add blocklisted modules to the list
     while (blocklistOpen && !inputBlockList.atEnd()) {
         if (inputBlockList.pos() == 0) {
             new QListWidgetItem("---------" + tr("Blocked Drivers") + " --------", linuxDrvList);
         }
-        s = inputBlockList.readLine();
-        QRegularExpression expr("^\\s*blacklist\\s*.*");
-        if (expr.match(s).hasMatch()) {
-            QString captured = expr.match(s).captured(0);
-            captured.remove("blacklist");
-            driver = captured.trimmed();
+        const QString driver = blocklistedModule(inputBlockList.readLine());
+        if (!driver.isEmpty()) {
             auto *blocklisted = new QListWidgetItem(driver, linuxDrvList);
             blocklisted->setForeground(Qt::red);
             blockedModules.append(driver);
@@ -495,12 +489,8 @@ void MainWindow::on_linuxDrvDiagnosePushButton_clicked()
         if (inputBroadcomBlocklist.pos() == 0) {
             new QListWidgetItem("---------" + tr("Blocked Broadcom Drivers") + "--------", linuxDrvList);
         }
-        s = inputBroadcomBlocklist.readLine();
-        QRegularExpression expr("^\\s*blacklist\\s*.*");
-        if (expr.match(s).hasMatch()) {
-            QString captured = expr.match(s).captured(0);
-            captured.remove("blacklist");
-            driver = captured.trimmed();
+        const QString driver = blocklistedModule(inputBroadcomBlocklist.readLine());
+        if (!driver.isEmpty()) {
             auto *bloclisted = new QListWidgetItem(driver, linuxDrvList);
             bloclisted->setForeground(Qt::red);
             blockedModules.append(driver);
@@ -564,7 +554,7 @@ void MainWindow::on_windowsDrvDiagnosePushButton_clicked()
 bool MainWindow::blockModule(const QString &module)
 {
     QFile outputBlockList;
-    if (!broadcomModules.contains(module)) {
+    if (!broadcomModules.contains(moduleKey(module))) {
         outputBlockList.setFileName("/etc/modprobe.d/blacklist.conf");
     } else {
         outputBlockList.setFileName("/etc/modprobe.d/broadcom-sta-dkms.conf");
@@ -588,7 +578,7 @@ void MainWindow::on_linuxDrvBlockPushButton_clicked()
         if (driverBlocklisted) {
             QFile inputBlockList;
             QFile outputBlockList;
-            if (broadcomModules.contains(driver)) {
+            if (broadcomModules.contains(moduleKey(driver))) {
                 inputBlockList.setFileName("/etc/modprobe.d/broadcom-sta-dkms.conf");
                 outputBlockList.setFileName("/etc/modprobe.d/broadcom-sta-dkms.conf");
             } else {
@@ -598,26 +588,21 @@ void MainWindow::on_linuxDrvBlockPushButton_clicked()
             if (!inputBlockList.open(QFile::ReadOnly | QFile::Text)) {
                 return;
             }
-            QString outputString;
+            QByteArray updatedBlockList;
             while (!inputBlockList.atEnd()) {
-                QString s = inputBlockList.readLine();
-                QString expr = QStringLiteral("^\\s*(blacklist)\\s*(%1)\\s*").arg(driver);
-                if (!s.contains(QRegularExpression(expr))) {
-                    outputString += s;
+                const QByteArray line = inputBlockList.readLine();
+                if (!blocksModule(line, driver)) {
+                    updatedBlockList += line;
                 }
             }
             inputBlockList.close();
-            QByteArray updatedBlockList = outputString.trimmed().toUtf8();
-            if (!updatedBlockList.isEmpty()) {
-                updatedBlockList.append('\n');
-            }
             Cmd().writeFileAsRoot(outputBlockList.fileName(), updatedBlockList);
 
             QMessageBox::information(this, tr("Driver removed from blocklist"), tr("Driver removed from blocklist."));
             loadModule(driver);
             driverBlocklisted = false;
             unloadedModules.removeAll(driver);
-            blockedModules.removeAll(driver);
+            blockedModules.removeAll(moduleKey(driver));
         } else if (blockModule(driver)) {
             QMessageBox::information(this, tr("Module blocked"), tr("Module blocked"));
             driverBlocklisted = true;
@@ -812,19 +797,14 @@ void MainWindow::updateDriverStatus()
         driver = driver.left(driver.indexOf(" "));
     }
 
-    QString s;
     while (blocklistOpen && !inputBlockList.atEnd()) {
-        s = inputBlockList.readLine();
-        QString expr = QStringLiteral("^\\s*(blacklist)\\s*(%1)\\s*").arg(driver);
-        if (s.contains(QRegularExpression(expr))) {
+        if (blocksModule(inputBlockList.readLine(), driver)) {
             driverBlocklisted = true;
             break;
         }
     }
     while (broadcomBlocklistOpen && !inputBroadcomBlocklist.atEnd()) {
-        s = inputBroadcomBlocklist.readLine();
-        QString expr = QStringLiteral("^\\s*(blacklist)\\s*(%1)\\s*").arg(driver);
-        if (s.contains(QRegularExpression(expr))) {
+        if (blocksModule(inputBroadcomBlocklist.readLine(), driver)) {
             driverBlocklisted = true;
             break;
         }
