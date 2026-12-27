@@ -51,18 +51,29 @@ bool Cmd::proc(const QString &program, const QStringList &args, QString *output,
     QEventLoop loop;
     connect(this, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), &loop, &QEventLoop::quit);
 
+    bool failedToStart = false;
+    connect(this, &QProcess::errorOccurred, &loop, [&](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            failedToStart = true;
+            loop.quit();
+        }
+    });
+
     start(program, args);
-    if (input && !input->isEmpty()) {
-        write(*input);
+    if (!failedToStart && state() != QProcess::NotRunning) {
+        if (input && !input->isEmpty()) {
+            write(*input);
+        }
+        closeWriteChannel();
+        loop.exec();
     }
-    closeWriteChannel();
-    loop.exec();
 
     if (output) {
-        *output = QString::fromUtf8(readAllStandardOutput()).trimmed();
+        *output = failedToStart ? QString() : QString::fromUtf8(readAllStandardOutput()).trimmed();
     }
+    const bool success = !failedToStart && exitStatus() == QProcess::NormalExit && exitCode() == 0;
     emit done();
-    return (exitStatus() == QProcess::NormalExit && exitCode() == 0);
+    return success;
 }
 
 bool Cmd::helperProc(const QStringList &helperArgs, QString *output, const QByteArray *input, QuietMode quiet)
