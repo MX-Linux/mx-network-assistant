@@ -26,6 +26,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QProcess>
+#include <QSaveFile>
 #include <QSet>
 
 #include <cstdio>
@@ -208,7 +209,7 @@ void printError(const QString &message)
     file.seek(file.size());
     toAppend.append(args.at(1).toUtf8());
     toAppend.append('\n');
-    if (file.write(toAppend) != toAppend.size()) {
+    if (file.write(toAppend) != toAppend.size() || !file.flush()) {
         printError(QString("Unable to append to %1").arg(path));
         return 1;
     }
@@ -236,14 +237,15 @@ void printError(const QString &message)
         return 1;
     }
 
-    QFile destinationFile(destinationPath);
-    if (!destinationFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        printError(QString("Unable to write %1").arg(destinationPath));
+    const QByteArray content = sourceFile.readAll();
+    if (sourceFile.error() != QFileDevice::NoError) {
+        printError(QString("Unable to read staged file %1").arg(sourcePath));
         return 1;
     }
 
-    const QByteArray content = sourceFile.readAll();
-    if (!content.isEmpty() && destinationFile.write(content) != content.size()) {
+    QSaveFile destinationFile(destinationPath);
+    if (!destinationFile.open(QIODevice::WriteOnly) || destinationFile.write(content) != content.size()
+        || !destinationFile.commit()) {
         printError(QString("Unable to write %1").arg(destinationPath));
         return 1;
     }

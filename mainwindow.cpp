@@ -559,7 +559,10 @@ bool MainWindow::blockModule(const QString &module)
     } else {
         outputBlockList.setFileName("/etc/modprobe.d/broadcom-sta-dkms.conf");
     }
-    Cmd().appendLineAsRoot(outputBlockList.fileName(), "blacklist " + module);
+    if (!Cmd().appendLineAsRoot(outputBlockList.fileName(), "blacklist " + module)) {
+        QMessageBox::critical(this, windowTitle(), tr("Could not update %1.").arg(outputBlockList.fileName()));
+        return false;
+    }
     if (removable(module)) {
         if (!removeModule(module)) {
             return false;
@@ -585,7 +588,8 @@ void MainWindow::on_linuxDrvBlockPushButton_clicked()
                 inputBlockList.setFileName("/etc/modprobe.d/blacklist.conf");
                 outputBlockList.setFileName("/etc/modprobe.d/blacklist.conf");
             }
-            if (!inputBlockList.open(QFile::ReadOnly | QFile::Text)) {
+            if (!inputBlockList.open(QFile::ReadOnly)) {
+                QMessageBox::critical(this, windowTitle(), tr("Could not read %1.").arg(inputBlockList.fileName()));
                 return;
             }
             QByteArray updatedBlockList;
@@ -595,8 +599,15 @@ void MainWindow::on_linuxDrvBlockPushButton_clicked()
                     updatedBlockList += line;
                 }
             }
+            if (inputBlockList.error() != QFileDevice::NoError) {
+                QMessageBox::critical(this, windowTitle(), tr("Could not read %1.").arg(inputBlockList.fileName()));
+                return;
+            }
             inputBlockList.close();
-            Cmd().writeFileAsRoot(outputBlockList.fileName(), updatedBlockList);
+            if (!Cmd().writeFileAsRoot(outputBlockList.fileName(), updatedBlockList)) {
+                QMessageBox::critical(this, windowTitle(), tr("Could not update %1.").arg(outputBlockList.fileName()));
+                return;
+            }
 
             QMessageBox::information(this, tr("Driver removed from blocklist"), tr("Driver removed from blocklist."));
             loadModule(driver);

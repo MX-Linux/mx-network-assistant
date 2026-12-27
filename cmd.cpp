@@ -130,10 +130,9 @@ bool Cmd::writeFileAsRoot(const QString &path, const QByteArray &content, QuietM
         qWarning() << "Unable to create temporary file for root write";
         return false;
     }
-    if (tempFile.write(content) != content.size()) {
+    if (tempFile.write(content) != content.size() || !tempFile.flush()) {
         qWarning() << "Unable to stage content for root write";
         return false;
     }
-    tempFile.flush();
     return helperProc({"write-file-from", path, tempFile.fileName()}, nullptr, nullptr, quiet);
 }
