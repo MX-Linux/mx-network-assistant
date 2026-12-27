@@ -28,6 +28,7 @@
 #include <QMenu>
 #include <QProcessEnvironment>
 #include <QScreen>
+#include <QScopeGuard>
 #include <QSysInfo>
 
 #include "about.h"
@@ -52,6 +53,16 @@ MainWindow::MainWindow(QWidget *parent)
 
     pingProc = new QProcess(this);
     traceProc = new QProcess(this);
+    connect(pingProc, &QProcess::readyReadStandardOutput, this, &MainWindow::writePingOutput);
+    connect(traceProc, &QProcess::readyReadStandardOutput, this, &MainWindow::writeTraceOutput);
+    const auto bindButtons = [this](QProcess *process, QPushButton *start, QPushButton *cancel) {
+        connect(process, &QProcess::stateChanged, this, [start, cancel](QProcess::ProcessState state) {
+            start->setEnabled(state == QProcess::NotRunning);
+            cancel->setEnabled(state == QProcess::Running);
+        });
+    };
+    bindButtons(pingProc, pingButton, cancelPing);
+    bindButtons(traceProc, tracerouteButton, cancelTrace);
 
     installOutputEdit = new QTextEdit();
 
@@ -261,13 +272,16 @@ void MainWindow::writeTraceOutput()
     }
 }
 
-void MainWindow::tracerouteFinished()
-{
-    cancelTrace->setEnabled(false);
-}
-
 void MainWindow::on_tracerouteButton_clicked()
 {
+    if (!tracerouteButton->isEnabled() || traceProc->state() != QProcess::NotRunning) {
+        return;
+    }
+    // The package check also runs an event loop. Guard against another click while it waits.
+    tracerouteButton->setEnabled(false);
+    const auto restoreButton = qScopeGuard([this] {
+        tracerouteButton->setEnabled(traceProc->state() == QProcess::NotRunning);
+    });
     if (!Cmd().getOut("dpkg", {"-s", "traceroute"}, QuietMode::Yes).contains("Status: install ok installed")) {
         if (internetConnection) {
             setCursor(QCursor(Qt::WaitCursor));
@@ -305,19 +319,8 @@ void MainWindow::on_tracerouteButton_clicked()
         QStringList arguments;
         arguments << QStringLiteral("-m") << QString::number(traceHopsNumber->value()) << tracerouteHostEdit->text();
 
-        if (traceProc->state() != QProcess::NotRunning) {
-            traceProc->kill();
-        }
-
         traceProc->start(program, arguments);
-        disconnect(traceProc, &QProcess::readyReadStandardOutput, nullptr, nullptr);
-        connect(traceProc, &QProcess::readyReadStandardOutput, this, &MainWindow::writeTraceOutput);
-        disconnect(traceProc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), nullptr, nullptr);
-        connect(traceProc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
-                &MainWindow::tracerouteFinished);
-
         clearTraceOutput->setEnabled(true);
-        cancelTrace->setEnabled(true);
         setCursor(QCursor(Qt::ArrowCursor));
     }
 }
@@ -333,13 +336,11 @@ void MainWindow::writePingOutput()
     }
 }
 
-void MainWindow::pingFinished()
-{
-    cancelPing->setEnabled(false);
-}
-
 void MainWindow::on_pingButton_clicked()
 {
+    if (!pingButton->isEnabled() || pingProc->state() != QProcess::NotRunning) {
+        return;
+    }
     if (pingHostEdit->text().isEmpty()) {
         QMessageBox::information(this, tr("No destination host"), tr("Please fill in the destination host field"),
                                  QMessageBox::Ok);
@@ -349,17 +350,8 @@ void MainWindow::on_pingButton_clicked()
         QStringList arguments;
         arguments << QStringLiteral("-c") << QString::number(pingPacketNumber->value()) << QStringLiteral("-W") << QStringLiteral("5") << pingHostEdit->text();
 
-        if (pingProc->state() != QProcess::NotRunning) {
-            pingProc->kill();
-        }
         pingProc->start(program, arguments);
-        disconnect(pingProc, &QProcess::readyReadStandardOutput, nullptr, nullptr);
-        connect(pingProc, &QProcess::readyReadStandardOutput, this, &MainWindow::writePingOutput);
-        disconnect(pingProc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), nullptr, nullptr);
-        connect(pingProc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
-                &MainWindow::pingFinished);
         clearPingOutput->setEnabled(true);
-        cancelPing->setEnabled(true);
         setCursor(QCursor(Qt::ArrowCursor));
     }
 }

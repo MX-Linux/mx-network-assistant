@@ -67,12 +67,10 @@ public slots:
     virtual void on_windowsDrvDiagnosePushButton_clicked();
     virtual void on_windowsDrvList_currentRowChanged(int row);
     virtual void on_windowsDrvRemovePushButton_clicked();
-    virtual void pingFinished();
     virtual void show();
     virtual void showContextMenuForHw(QPoint pos);
     virtual void showContextMenuForLinuxDrv(QPoint pos);
     virtual void showContextMenuForWindowsDrv(QPoint pos);
-    virtual void tracerouteFinished();
     virtual void uninstallNdisFinished(int);
     virtual void windowsDrvListFullToClipboard();
     virtual void windowsDrvListToClipboard();
